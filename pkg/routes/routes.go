@@ -148,6 +148,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 	{
 		routes.Use(r.authMiddleware.Auth)
 		{
+			routes.POST("/pin", r.jidValidationMiddleware.ValidateJIDFields("number"), r.messageHandler.Pin)
 			routes.POST("/react", r.jidValidationMiddleware.ValidateJIDFields("number"), r.messageHandler.React)
 			routes.POST("/presence", r.jidValidationMiddleware.ValidateNumberField(), r.messageHandler.ChatPresence)
 			routes.POST("/subscribe-presence", r.jidValidationMiddleware.ValidateNumberField(), r.messageHandler.SubscribePresence)

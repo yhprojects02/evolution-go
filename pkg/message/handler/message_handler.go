@@ -9,6 +9,7 @@ import (
 )
 
 type MessageHandler interface {
+	Pin(ctx *gin.Context)
 	React(ctx *gin.Context)
 	ChatPresence(ctx *gin.Context)
 	SubscribePresence(ctx *gin.Context)
@@ -23,6 +24,21 @@ type MessageHandler interface {
 
 type messageHandler struct {
 	messageService message_service.MessageService
+}
+
+func (m *messageHandler) Pin(ctx *gin.Context) {
+	var data message_service.PinRequest
+	if err := ctx.ShouldBindBodyWithJSON(&data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	instance := ctx.MustGet("instance").(*instance_model.Instance)
+	id, timestamp, err := m.messageService.Pin(ctx.Request.Context(), data, instance)
+	if err != nil {
+		ctx.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"id": id, "updatedMs": timestamp})
 }
 
 // React a message

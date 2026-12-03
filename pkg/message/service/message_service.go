@@ -25,6 +25,7 @@ import (
 )
 
 type MessageService interface {
+	Pin(ctx context.Context, data PinRequest, instance *instance_model.Instance) (string, int64, error)
 	React(data *ReactStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	ChatPresence(data *ChatPresenceStruct, instance *instance_model.Instance) (string, error)
 	MarkRead(data *MarkReadStruct, instance *instance_model.Instance) (string, error)
@@ -50,6 +51,45 @@ type ReactStruct struct {
 	Id          string `json:"id"`
 	FromMe      bool   `json:"fromMe"`
 	Participant string `json:"participant,omitempty"`
+}
+
+type PinRequest struct {
+	Number      string `json:"number" binding:"required"`
+	ID          string `json:"id" binding:"required"`
+	FromMe      bool   `json:"fromMe"`
+	Participant string `json:"participant"`
+	Duration    uint32 `json:"duration" binding:"oneof=0 86400 604800 2592000"`
+}
+
+func (m *messageService) Pin(ctx context.Context, data PinRequest, instance *instance_model.Instance) (string, int64, error) {
+	client, err := m.ensureClientConnected(instance.Id)
+	if err != nil {
+		return "", 0, err
+	}
+	chat, ok := utils.ParseJID(data.Number)
+	if !ok {
+		return "", 0, errors.New("invalid chat")
+	}
+	sender := types.EmptyJID
+	if !data.FromMe {
+		sender = chat
+		if chat.Server == types.GroupServer {
+			sender, ok = utils.ParseJID(data.Participant)
+			if !ok || sender.Server == types.GroupServer {
+				return "", 0, errors.New("missing group message author")
+			}
+		}
+	}
+	action := waE2E.PinInChatMessage_PIN_FOR_ALL
+	if data.Duration == 0 {
+		action = waE2E.PinInChatMessage_UNPIN_FOR_ALL
+	}
+	now := time.Now().UnixMilli()
+	sent, err := client.SendMessage(ctx, chat, &waE2E.Message{
+		PinInChatMessage:   &waE2E.PinInChatMessage{Key: client.BuildMessageKey(chat, sender, data.ID), Type: action.Enum(), SenderTimestampMS: proto.Int64(now)},
+		MessageContextInfo: &waE2E.MessageContextInfo{MessageAddOnDurationInSecs: proto.Uint32(data.Duration)},
+	})
+	return sent.ID, now, err
 }
 
 type ChatPresenceStruct struct {
